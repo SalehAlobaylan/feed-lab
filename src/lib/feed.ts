@@ -15,6 +15,8 @@ export interface Item {
   type?: string
   format?: string
   source?: string
+  category?: string
+  topic_tags?: string[]
   duration_bucket?: string
   parent_id?: string
   chapter_index?: number
@@ -69,7 +71,7 @@ export function safeURL(value?: string): string | undefined {
   try { const url = new URL(value); if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url.href } catch { /* invalid URL */ }
 }
 const displayFields = ['title', 'excerpt', 'summary', 'thumbnail_url', 'source_image_url', 'original_url', 'source_name', 'author',
-  'published_at', 'last_member_at', 'type', 'format', 'source', 'duration_bucket', 'parent_id'] as const
+  'published_at', 'last_member_at', 'type', 'format', 'source', 'category', 'duration_bucket', 'parent_id'] as const
 function hasDisplayFields(item: Item) {
   return displayFields.every(field => item[field] == null || typeof item[field] === 'string')
 }

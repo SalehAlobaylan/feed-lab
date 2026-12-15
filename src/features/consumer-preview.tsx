@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, ChevronUp, Clock, Ellipsis, FileText, Headphones, Heart, Layers, MessageCircle, Search, Share2, UserRound } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, ChevronUp, Clock, Ellipsis, FileText, Headphones, Heart, Layers, MessageCircle, Search, Share2, Sparkles, UserRound } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { safeURL, type Item } from '../lib/feed'
+import { editorialNewsVisual, type EditorialPattern } from '../lib/news-visuals'
 import type { CheckSettings } from '../lib/evidence'
 
 export type Surface = 'pods' | 'news' | 'saved'
@@ -74,6 +75,78 @@ export function ItemActions({ item, disabled, onInteraction, onAbout, dock = fal
   </div>
 }
 
+function EditorialPatternSvg({ pattern, accent }: { pattern: EditorialPattern; accent: string }) {
+  return <svg className="editorial-pattern" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    {pattern === 'circuit' && <g stroke={accent} strokeWidth="1.2" fill="none" opacity="0.28">
+      <path d="M0 44 H110 L140 74 H260 L290 44 H400" />
+      <path d="M0 148 H85 L120 112 H240 L275 148 H400" />
+      <circle cx="140" cy="74" r="4" fill={accent} />
+      <circle cx="260" cy="74" r="4" fill={accent} />
+      <circle cx="120" cy="112" r="4" fill={accent} />
+      <circle cx="275" cy="148" r="4" fill={accent} />
+    </g>}
+    {pattern === 'rings' && <g stroke={accent} strokeWidth="1.2" fill="none" opacity="0.24">
+      <circle cx="315" cy="52" r="46" />
+      <circle cx="315" cy="52" r="82" />
+      <circle cx="315" cy="52" r="118" />
+      <circle cx="72" cy="170" r="64" />
+    </g>}
+    {pattern === 'waves' && <g stroke={accent} strokeWidth="1.4" fill="none" opacity="0.26">
+      <path d="M0 120 Q100 72 200 120 T400 120" />
+      <path d="M0 146 Q100 98 200 146 T400 146" />
+      <path d="M0 94 Q100 46 200 94 T400 94" />
+    </g>}
+    {pattern === 'diagonal' && <g stroke={accent} strokeWidth="1.1" opacity="0.2">
+      <line x1="-20" y1="200" x2="180" y2="0" />
+      <line x1="60" y1="200" x2="260" y2="0" />
+      <line x1="140" y1="200" x2="340" y2="0" />
+      <line x1="220" y1="200" x2="420" y2="0" />
+    </g>}
+    {pattern === 'dots' && <g fill={accent} opacity="0.25">
+      <circle cx="64" cy="48" r="3" /><circle cx="112" cy="48" r="2" /><circle cx="160" cy="48" r="3" />
+      <circle cx="288" cy="132" r="3" /><circle cx="336" cy="132" r="2" /><circle cx="336" cy="84" r="3" />
+      <circle cx="288" cy="84" r="4" />
+    </g>}
+    {pattern === 'grid' && <g stroke={accent} strokeWidth="0.9" opacity="0.18">
+      <path d="M0 50 H400 M0 100 H400 M0 150 H400 M80 0 V200 M160 0 V200 M240 0 V200 M320 0 V200" />
+    </g>}
+  </svg>
+}
+
+export function EditorialNewsCover({ item, compact = false }: { item: Item; compact?: boolean }) {
+  const visual = editorialNewsVisual(item)
+  const style = {
+    '--ed-bg1': visual.palette[0],
+    '--ed-bg2': visual.palette[1],
+    '--ed-accent': visual.palette[2],
+  } as CSSProperties
+
+  if (compact) {
+    return <div className="editorial-cover-compact" style={style} aria-hidden="true">
+      <EditorialPatternSvg pattern={visual.pattern} accent={visual.palette[2]} />
+      <span className="editorial-monogram">{visual.monogram}</span>
+    </div>
+  }
+
+  return <div className="editorial-cover" style={style} data-theme={visual.theme} dir="ltr">
+    <EditorialPatternSvg pattern={visual.pattern} accent={visual.palette[2]} />
+    <div className="editorial-cover-top">
+      <span className="editorial-source-pill">
+        <span className="editorial-source-dot" aria-hidden="true" />
+        <bdi>{visual.sourceBadge}</bdi>
+      </span>
+      <span className="editorial-theme-chip">
+        <Sparkles size={11} aria-hidden="true" />
+        {visual.themeLabel}
+      </span>
+    </div>
+    <div className="editorial-cover-bottom">
+      <span className="editorial-kind-label">{visual.isReddit ? 'Reddit Discussion' : 'Editorial Brief'}</span>
+      {visual.pulseLabel && <span className="editorial-pulse-pill">{visual.pulseLabel}</span>}
+    </div>
+  </div>
+}
+
 export function PreviewImage({ url, fallback, className }: { url?: string; fallback: ReactNode; className?: string }) {
   const [failed, setFailed] = useState<string>()
   const src = safeURL(url)
@@ -110,15 +183,15 @@ export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteract
   return <div className="consumer-card news-card" data-item-id={item.id} dir="rtl">
     <div className="news-featured">
       <button className="news-lead" aria-label="Read article" disabled={disabled} onClick={() => onRead(item, coverage)}>
-        {image ? <PreviewImage className="news-hero" url={image} fallback={<FileText />} />
-          : <PreviewImage className="news-source-image" url={item.source_image_url} fallback={<FileText />} />}
+        {image ? <PreviewImage className="news-hero" url={image} fallback={<EditorialNewsCover item={item} />} />
+          : <EditorialNewsCover item={item} />}
         <h2 dir="auto" lang={textLanguage(item.title)}>{item.title || 'Untitled item'}</h2>
         {excerpt && <p dir="auto">{excerpt}</p>}
       </button>
       {coverage.length > 1 && <button className="news-coverage" aria-expanded={showCoverage} onClick={() => setShowCoverage(true)}><Layers size={13} /> تغطية من {item.source_count || coverage.length} مصادر</button>}
       {updated && <div className="news-updated"><Clock size={12} /> تحديث {updated}</div>}
       <div className="news-meta">
-        <div>{source && <><PreviewImage className="news-avatar" url={item.source_image_url} fallback={<FileText />} /><span dir="auto">{source}</span></>}
+        <div>{source && <><PreviewImage className="news-avatar" url={item.source_image_url} fallback={<EditorialNewsCover item={item} compact />} /><span dir="auto">{source}</span></>}
           {published && <span><Clock size={12} /> {published}</span>}</div>
         <ItemActions item={item} disabled={writesDisabled} onInteraction={onInteraction} />
       </div>
@@ -126,7 +199,7 @@ export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteract
     {!!item.related?.length && <section className="news-related" aria-label="Related stories">
       <h3>المتعلّق</h3>
       {item.related.map(related => <button className="news-related-row" key={related.id} disabled={disabled} onClick={() => onRead(related, related.members)}>
-        <PreviewImage className="news-related-image" url={related.thumbnail_url || related.source_image_url} fallback={<FileText />} />
+        <PreviewImage className="news-related-image" url={related.thumbnail_url || related.source_image_url} fallback={<EditorialNewsCover item={related} compact />} />
         <span className="news-related-copy">
           <span className="news-kicker" dir="auto">{related.source_name || related.format || 'خبر'}</span>
           <strong dir="auto">{related.title || 'Untitled story'}</strong>
@@ -242,7 +315,7 @@ export function SavedLibrary({ items, index, scroll, disabled, writesDisabled, f
         data-saved-id={item.id} data-selected={i === index}>
         <button className="saved-link" disabled={disabled} onClick={() => onOpen(item, i)}>
           <PreviewImage className="news-related-image" url={item.thumbnail_url || item.source_image_url}
-            fallback={item.type === 'PODCAST' || item.type === 'VIDEO' || item.playback_url ? <Headphones /> : <FileText />} />
+            fallback={item.type === 'PODCAST' || item.type === 'VIDEO' || item.playback_url ? <Headphones /> : <EditorialNewsCover item={item} compact />} />
           <span><strong dir="auto">{item.title || 'Untitled item'}</strong>
             {item.source_name && <small dir="auto">{item.source_name}</small>}
             {item.bookmarked_at && Number.isFinite(Date.parse(item.bookmarked_at)) && <small>{new Date(item.bookmarked_at).toLocaleDateString('ar')}</small>}

@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   AlertCircle, BarChart3, Bookmark, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsRight,
-  Eye, FlaskConical, GitCompareArrows, Headphones, Keyboard, KeyRound, Newspaper, Pin, Play, RefreshCw,
-  SlidersHorizontal, Square, Trash2, UserCheck, X, Zap,
+  Eye, FlaskConical, GitCompareArrows, Headphones, Keyboard, KeyRound, Maximize2, Minimize2, Monitor,
+  Newspaper, Pin, Play, RefreshCw, SlidersHorizontal, Smartphone, Square, Trash2, UserCheck, X, Zap,
 } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { health, lab, owner, RequestError, type Health, type Identities, type Scope } from '../lib/client'
 import { fitRunEvidence, isFeedResponse, redact, type CheckResult, type CheckSettings, type Evidence, type FeedCapture, type FeedSnapshot, type InspectionSnapshot, type RunDraft, type SavedRun, type Verdict } from '../lib/evidence'
 import { adapt, consumption, playback, validID, type Item, type Page } from '../lib/feed'
@@ -185,8 +185,9 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
   const observed = useRef(emptyProgress)
   const media = useRef<HTMLMediaElement | null>(null)
   const phone = useRef<HTMLElement | null>(null)
-  const touchStart = useRef<number | null>(null)
-  const lastSwipe = useRef(0)
+  const reelRef = useRef<HTMLDivElement | null>(null)
+  const scrollSettleRef = useRef<number | null>(null)
+  const programmaticScrollUntilRef = useRef(0)
   const [mobileView, setMobileView] = useState<'preview' | 'details'>('preview')
   const [inspectionEpoch, setInspectionEpoch] = useState(0)
   const [evidence, setEvidence] = useState<Evidence[]>([])
@@ -197,6 +198,8 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
   const [showHealth, setShowHealth] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreenViewport, setFullscreenViewport] = useState<'phone' | 'wide'>('phone')
   const [forceFallback, setForceFallback] = useState(false)
   const [loadingBatch, setLoadingBatch] = useState(false)
   const [requestedTab, setRequestedTab] = useState<{ tab: 'Overview' | 'Content' | 'Journey' | 'Activity' | 'Evidence'; seq: number }>()
@@ -1025,8 +1028,10 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
     const target = event.target as HTMLElement | null
     if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
     if (event.key === 'Escape' && showShortcuts) { setShowShortcuts(false); return }
+    if (event.key === 'Escape' && fullscreen && !reader) { setFullscreen(false); return }
     if (event.key === '?') { event.preventDefault(); setShowShortcuts(value => !value); return }
     if (showShortcuts) return
+    if (event.key === 'f' || event.key === 'F') { event.preventDefault(); setFullscreen(value => !value); return }
     if (event.key === 'j') { event.preventDefault(); move(1); return }
     if (event.key === 'k') { event.preventDefault(); move(-1); return }
     if (event.key === 'p' && activeSnapshot && !controlsDisabled) { event.preventDefault(); pinBaseline(); return }
@@ -1054,6 +1059,22 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
     const listener = (event: KeyboardEvent) => handleShortcut(event)
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)
+  }, [])
+  useEffect(() => {
+    if (!fullscreen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    requestAnimationFrame(() => phone.current?.focus({ preventScroll: true }))
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [fullscreen])
+  useLayoutEffect(() => {
+    const reel = reelRef.current
+    if (!reel || reel.clientHeight <= 0) return
+    programmaticScrollUntilRef.current = performance.now() + 250
+    reel.scrollTo({ top: position * reel.clientHeight, behavior: 'auto' })
+  }, [fullscreen, fullscreenViewport, surface, page?.captures?.[0]?.id])
+  useEffect(() => () => {
+    if (scrollSettleRef.current !== null) window.clearTimeout(scrollSettleRef.current)
   }, [])
   function saveComparison() {
     if (!comparison) return
@@ -1160,20 +1181,36 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
   }
   const onInteraction = (item: Item, kind: Interaction) => void action(ctx =>
     setInteraction(item, kind, !(kind === 'like' ? item.is_liked : item.is_bookmarked), ctx))
+  const scrollToSlide = (targetIndex: number, behavior: ScrollBehavior = 'smooth') => {
+    setPosition(targetIndex)
+    const reel = reelRef.current
+    if (reel && reel.clientHeight > 0) {
+      programmaticScrollUntilRef.current = performance.now() + (behavior === 'smooth' ? 450 : 120)
+      reel.scrollTo({ top: targetIndex * reel.clientHeight, behavior })
+    }
+  }
+  const handleReelScroll = () => {
+    const reel = reelRef.current
+    if (!reel || !page || reel.clientHeight <= 0) return
+    if (performance.now() < programmaticScrollUntilRef.current) return
+    if (scrollSettleRef.current !== null) window.clearTimeout(scrollSettleRef.current)
+    scrollSettleRef.current = window.setTimeout(() => {
+      const el = reelRef.current
+      if (!el || !page || el.clientHeight <= 0) return
+      const nextIndex = Math.max(0, Math.min(page.items.length - 1, Math.round(el.scrollTop / el.clientHeight)))
+      if (nextIndex !== position) {
+        setPosition(nextIndex)
+      }
+    }, 95)
+  }
   const move = (delta: number) => {
     if (!page || controlsDisabled || reader || savedMedia || surface === 'saved') return
     if (delta > 0 && position >= page.items.length - 1 && page.cursor && !sessionEnded) {
       void action(async ctx => { await load(surface, ctx, page) })
       return
     }
-    setPosition(previous => Math.max(0, Math.min(page.items.length - 1, previous + delta)))
-  }
-  const canScroll = (target: EventTarget, delta: number) => {
-    if (!(target instanceof Element)) return false
-    if (target.closest('[data-pager-control]')) return true
-    const slide = target.closest('.news-card')
-    if (!slide) return false
-    return delta < 0 ? slide.scrollTop > 1 : slide.scrollHeight - slide.clientHeight - slide.scrollTop > 1
+    const nextIndex = Math.max(0, Math.min(page.items.length - 1, position + delta))
+    scrollToSlide(nextIndex, 'smooth')
   }
   async function finishIdentityChange(slot: IdentitySlot, action: AuthAction) {
     const { data } = await refreshIdentity({ throwOnError: true })
@@ -1234,6 +1271,10 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
           {activeSnapshot && !baseline && <button type="button" className="btn-subtle" disabled={controlsDisabled} onClick={pinBaseline}>
             <Pin size={13} aria-hidden="true" />Pin baseline
           </button>}
+          <button type="button" className="btn-subtle" aria-pressed={fullscreen} title="Toggle fullscreen preview (F)" onClick={() => setFullscreen(value => !value)}>
+            {fullscreen ? <Minimize2 size={13} aria-hidden="true" /> : <Maximize2 size={13} aria-hidden="true" />}
+            Fullscreen
+          </button>
           <button type="button" className="btn-ghost shortcuts-trigger" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setShowShortcuts(value => !value)}>
             <Keyboard size={14} aria-hidden="true" />
           </button>
@@ -1253,7 +1294,7 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
     {showHealth && <FeedHealthPanel page={page} surface={surface} evidence={evidence}
       canLoadMore={Boolean(page?.cursor && !(surface === 'pods' && sessionEnded) && !controlsDisabled)}
       loadingBatch={loadingBatch} onLoadBatch={() => void loadBatchPages(5)}
-      onSelectIndex={idx => { setReader(null); setSavedMedia(null); setPosition(idx); setMobileView('preview'); phone.current?.focus() }}
+      onSelectIndex={idx => { setReader(null); setSavedMedia(null); scrollToSlide(idx, 'smooth'); setMobileView('preview'); phone.current?.focus() }}
       onClose={() => setShowHealth(false)} />}
     {showProfile && signed && identities.consumer.state === 'signed-in' && <ConsumerProfilePanel
       scope={scope} ready={operatorReady} locked={controlsDisabled} onEvidence={append}
@@ -1269,6 +1310,7 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
           <div><dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Switch inspector tab (Overview → Evidence)</dd></div>
           <div><dt><kbd>H</kbd></dt><dd>Toggle Feed Health &amp; Composition audit</dd></div>
           <div><dt><kbd>P</kbd></dt><dd>Pin or replace baseline capture</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Toggle Fullscreen preview (<kbd>Esc</kbd> to exit)</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>Refresh current feed</dd></div>
           <div><dt><kbd>/</kbd></dt><dd>Search loaded items</dd></div>
           <div><dt><kbd>?</kbd></dt><dd>Show or hide this shortcut reference</dd></div>
@@ -1320,10 +1362,13 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
     </div>
     <div className="workbench" data-mobile-view={mobileView}>
       <section aria-label="Consumer preview" className="preview-column">
-        <div className="section-head"><span>Consumer preview</span><small role="status">{loadingFeed ?
+        <div className="section-head"><span>Consumer preview</span><div className="section-head-right"><small role="status">{loadingFeed ?
           `Loading ${loadingFeed === 'pods' ? 'Pods' : loadingFeed === 'news' ? 'News' : 'Saved'}…` :
           page ? (page.items.length ? position + 1 : 0) + ' of ' + page.items.length + ' loaded' :
-          !operatorReady ? 'Sign in as operator' : needsConsumerSignIn ? 'Sign in as consumer' : 'Ready to load'}</small></div>
+          !operatorReady ? 'Sign in as operator' : needsConsumerSignIn ? 'Sign in as consumer' : 'Ready to load'}</small>
+          <button type="button" className="btn-ghost fullscreen-trigger" aria-label="Enter fullscreen preview" title="Fullscreen preview (F)" onClick={() => setFullscreen(true)}>
+            <Maximize2 size={13} aria-hidden="true" /><span>Fullscreen</span>
+          </button></div></div>
         <div className="feed-bar">
           <div className="switch" role="group" aria-label="Feed">
             {(['pods', 'news', 'saved'] as const).map(feed => <button key={feed} aria-pressed={surface === feed}
@@ -1346,7 +1391,32 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
           {freshness === 'current' && <small className="hint">CMS reports no new content.</small>}
         </div>}
         {surface === 'news' && !!page?.omissions.length && <p className="feed-state" role="status">{page.omissions.length} returned rows omitted by the preview. See Evidence for details.</p>}
-        <div className="phone-stage-wrap">
+        <div className="phone-stage-wrap" data-fullscreen={fullscreen ? 'true' : undefined} data-viewport={fullscreen ? fullscreenViewport : undefined}>
+          {fullscreen && <div className="fullscreen-hud" role="toolbar" aria-label="Fullscreen preview controls" data-pager-control>
+            <div className="fullscreen-hud-group">
+              <span className="fullscreen-surface-pill">{surface === 'pods' ? 'Pods' : surface === 'news' ? 'News · ' + windowName : 'Saved'}</span>
+              <span className="fullscreen-counter" role="status">
+                {page ? `${page.items.length ? position + 1 : 0} / ${page.items.length}` : '0 / 0'}
+              </span>
+              {surface !== 'saved' && <>
+                <button type="button" disabled={locked || !!reader || position <= 0} onClick={() => move(-1)} title="Previous (K)"><ChevronLeft size={14} aria-hidden="true" />Prev</button>
+                <button type="button" disabled={locked || !!reader || !page || position >= page.items.length - 1} onClick={() => move(1)} title="Next (J)">Next<ChevronRight size={14} aria-hidden="true" /></button>
+                {page?.cursor && <button type="button" disabled={controlsDisabled || (surface === 'pods' && sessionEnded)} onClick={() => void action(async ctx => { await load(surface, ctx, page!) })} title="Load next page"><ChevronsRight size={14} aria-hidden="true" />More</button>}
+              </>}
+              <button type="button" disabled={controlsDisabled} onClick={() => void action(async ctx => { await load(surface, ctx, undefined, surface === 'pods' && page?.captures[0]?.query.contract === 'ordinary') })} title="Refresh (R)"><RefreshCw size={13} aria-hidden="true" /></button>
+            </div>
+            <div className="fullscreen-viewport-switch" role="group" aria-label="Fullscreen viewport">
+              <button type="button" aria-pressed={fullscreenViewport === 'phone'} onClick={() => setFullscreenViewport('phone')}>
+                <Smartphone size={13} aria-hidden="true" />Phone
+              </button>
+              <button type="button" aria-pressed={fullscreenViewport === 'wide'} onClick={() => setFullscreenViewport('wide')}>
+                <Monitor size={13} aria-hidden="true" />Full screen
+              </button>
+            </div>
+            <button type="button" className="fullscreen-exit" onClick={() => setFullscreen(false)} title="Exit fullscreen (Esc)">
+              <Minimize2 size={13} aria-hidden="true" />Exit fullscreen
+            </button>
+          </div>}
           <article ref={phone} aria-label="Feed card" data-preview-capture={selected?.capture?.id} data-preview-row={selected?.responseRow}
             tabIndex={0} className={'phone phone-' + surface}
             onKeyDown={event => {
@@ -1354,63 +1424,73 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
                 event.preventDefault()
                 move(event.key === 'ArrowDown' ? 1 : -1)
               }
-            }}
-            onTouchStart={event => {
-              touchStart.current = !reader && event.target instanceof Element && !event.target.closest('[data-pager-control]')
-                ? event.touches[0]?.clientY ?? null : null
-            }}
-            onTouchCancel={() => { touchStart.current = null }}
-            onTouchEnd={event => {
-              if (touchStart.current !== null && !reader && event.changedTouches[0]) {
-                const delta = touchStart.current - event.changedTouches[0].clientY
-                if (Math.abs(delta) > 55 && !canScroll(event.target, delta)) move(Math.sign(delta))
-              }
-              touchStart.current = null
-            }}
-            onWheel={event => {
-              if (!reader && Math.abs(event.deltaY) > 25 && !canScroll(event.target, event.deltaY) && performance.now() - lastSwipe.current > 350) {
-                lastSwipe.current = performance.now(); move(Math.sign(event.deltaY))
-              }
             }}>
             {!reader && !savedMedia && <FeedHeader key={surface} surface={surface} duration={duration} windowName={windowName}
               disabled={controlsDisabled} onFeed={openFeed} onDuration={changeDuration} onWindow={changeWindow} />}
-            {reader ? <ArticleReader key={reader.item.id} reader={reader} disabled={locked} writesDisabled={writesDisabled}
-              onBack={backToSaved} onRead={onRead} onInteraction={onInteraction} />
-              : playingItem ? <>
-                {savedMedia && <button className="saved-back" type="button" onClick={backToSaved} disabled={locked}>Back to Saved</button>}
-                <Player key={mediaKey} item={playingItem} media={media} report={reportPlayback}
-                  observed={value => { observed.current = value; setProgress(value) }}
-                  disabled={locked} writesDisabled={writesDisabled} forceFallback={forceFallback}
-                  display={{ audio: audioDisplay, video: videoDisplay }}
-                  onDisplay={(audio, display) => {
-                    if (audio && (display === 'listen' || display === 'transcript')) setAudioDisplay(display)
-                    if (!audio && display !== 'listen') setVideoDisplay(display)
-                  }}
-                  onInteraction={onInteraction} readTranscript={async (id, signal) => {
-                    const result = await queryClient.fetchQuery(transcriptQuery({ scope, item: playingItem, record: append }, id, playingItem))
-                    signal.throwIfAborted()
-                    return result
-                  }} />
-                </> : surface === 'news' && current ?
-                  <NewsPreview key={current.id} item={current} disabled={controlsDisabled} writesDisabled={writesDisabled}
-                    onRead={onRead} onInteraction={onInteraction} />
-                  : surface === 'saved' && page ? <SavedLibrary key={page.captures[0]?.id} items={page.items} index={position} scroll={savedScroll}
-                    disabled={controlsDisabled} writesDisabled={writesDisabled} filter={(page.captures[0]?.query.feed as typeof savedFilter) ?? savedFilter}
-                    sort={(page.captures[0]?.query.sort as typeof savedSort) ?? savedSort} hasMore={!!page.cursor}
-                    onFilter={filter => changeSaved(filter, savedSort)} onSort={sort => changeSaved(savedFilter, sort)} onOpen={openSaved}
-                    onRemove={item => void action(ctx => setInteraction(item, 'bookmark', false, ctx))}
-                    onMore={() => void action(async ctx => { await load('saved', ctx, page) })} />
-                : <div className="phone-empty" lang="ar" dir="rtl" data-pager-control>
-                  <span>{surface === 'pods' ? 'سمعيات' : surface === 'news' ? 'الأخبار' : 'المحفوظات'}</span>
-                  <p>{busy ? 'جارٍ تحميل المحتوى…' : feedIssue?.feed === surface ? 'تعذر تحميل المحتوى.' :
-                    page?.omissions.length ? 'تعذر عرض العناصر التي أعادها الموجز.' : page ? surface === 'news' ? 'لا توجد أخبار في هذه الفترة.' : 'لا يوجد محتوى لعرضه.' :
-                    !operatorReady ? 'سجّل دخول المشغّل لعرض المحتوى.' : needsConsumerSignIn ? 'سجّل دخول المستخدم لعرض المحتوى.' : 'اختر موجزًا لعرض المحتوى.'}</p>
-                  {page && surface === 'news' && <div className="phone-empty-actions">
-                    {!page.omissions.length && !feedIssue && windowName !== 'month' && <button type="button" className="phone-empty-month" disabled={controlsDisabled}
-                      onClick={() => changeWindow('month')}>عرض أخبار هذا الشهر</button>}
-                    <button type="button" disabled={controlsDisabled} onClick={() => void openFeed('news')}>تحديث</button>
-                  </div>}
+            {savedMedia && playingItem ? <>
+              <button className="saved-back" type="button" onClick={backToSaved} disabled={locked}>Back to Saved</button>
+              <Player key={mediaKey} item={playingItem} media={media} report={reportPlayback}
+                observed={value => { observed.current = value; setProgress(value) }}
+                disabled={locked} writesDisabled={writesDisabled} forceFallback={forceFallback}
+                display={{ audio: audioDisplay, video: videoDisplay }}
+                onDisplay={(audio, display) => {
+                  if (audio && (display === 'listen' || display === 'transcript')) setAudioDisplay(display)
+                  if (!audio && display !== 'listen') setVideoDisplay(display)
+                }}
+                onInteraction={onInteraction} readTranscript={async (id, signal) => {
+                  const result = await queryClient.fetchQuery(transcriptQuery({ scope, item: playingItem, record: append }, id, playingItem))
+                  signal.throwIfAborted()
+                  return result
+                }} />
+            </> : (surface === 'news' || surface === 'pods') && page && page.items.length > 0 ?
+              <div ref={reelRef} className="phone-reel" aria-label={surface === 'news' ? 'News feed reel' : 'Pods feed reel'} onScroll={handleReelScroll}>
+                {page.items.map((slideItem, idx) => (
+                  <div key={slideItem.id + '/' + idx} className="phone-reel-slide" data-slide-index={idx} data-active-slide={idx === position ? 'true' : undefined}>
+                    {surface === 'news' ? (
+                      <NewsPreview item={slideItem} disabled={controlsDisabled} writesDisabled={writesDisabled}
+                        onRead={onRead} onInteraction={onInteraction} />
+                    ) : idx === position ? (
+                      <Player key={mediaKey} item={slideItem} media={media} report={reportPlayback}
+                        observed={value => { observed.current = value; setProgress(value) }}
+                        disabled={locked} writesDisabled={writesDisabled} forceFallback={forceFallback}
+                        display={{ audio: audioDisplay, video: videoDisplay }}
+                        onDisplay={(audio, display) => {
+                          if (audio && (display === 'listen' || display === 'transcript')) setAudioDisplay(display)
+                          if (!audio && display !== 'listen') setVideoDisplay(display)
+                        }}
+                        onInteraction={onInteraction} readTranscript={async (id, signal) => {
+                          const result = await queryClient.fetchQuery(transcriptQuery({ scope, item: slideItem, record: append }, id, slideItem))
+                          signal.throwIfAborted()
+                          return result
+                        }} />
+                    ) : (
+                      <div className="pod-reel-placeholder" dir="rtl">
+                        <span className="pod-reel-source" dir="auto">{slideItem.source_name || slideItem.author || 'Wahb Pods'}</span>
+                        <h2 dir="auto">{slideItem.title || 'Untitled episode'}</h2>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              : surface === 'saved' && page ? <SavedLibrary key={page.captures[0]?.id} items={page.items} index={position} scroll={savedScroll}
+                disabled={controlsDisabled} writesDisabled={writesDisabled} filter={(page.captures[0]?.query.feed as typeof savedFilter) ?? savedFilter}
+                sort={(page.captures[0]?.query.sort as typeof savedSort) ?? savedSort} hasMore={!!page.cursor}
+                onFilter={filter => changeSaved(filter, savedSort)} onSort={sort => changeSaved(savedFilter, sort)} onOpen={openSaved}
+                onRemove={item => void action(ctx => setInteraction(item, 'bookmark', false, ctx))}
+                onMore={() => void action(async ctx => { await load('saved', ctx, page) })} />
+              : <div className="phone-empty" lang="ar" dir="rtl" data-pager-control>
+                <span>{surface === 'pods' ? 'سمعيات' : surface === 'news' ? 'الأخبار' : 'المحفوظات'}</span>
+                <p>{busy ? 'جارٍ تحميل المحتوى…' : feedIssue?.feed === surface ? 'تعذر تحميل المحتوى.' :
+                  page?.omissions.length ? 'تعذر عرض العناصر التي أعادها الموجز.' : page ? surface === 'news' ? 'لا توجد أخبار في هذه الفترة.' : 'لا يوجد محتوى لعرضه.' :
+                  !operatorReady ? 'سجّل دخول المشغّل لعرض المحتوى.' : needsConsumerSignIn ? 'سجّل دخول المستخدم لعرض المحتوى.' : 'اختر موجزًا لعرض المحتوى.'}</p>
+                {page && surface === 'news' && <div className="phone-empty-actions">
+                  {!page.omissions.length && !feedIssue && windowName !== 'month' && <button type="button" className="phone-empty-month" disabled={controlsDisabled}
+                    onClick={() => changeWindow('month')}>عرض أخبار هذا الشهر</button>}
+                  <button type="button" disabled={controlsDisabled} onClick={() => void openFeed('news')}>تحديث</button>
                 </div>}
+              </div>}
+            {reader && <ArticleReader key={reader.item.id} reader={reader} disabled={locked} writesDisabled={writesDisabled}
+              onBack={backToSaved} onRead={onRead} onInteraction={onInteraction} />}
           </article>
         </div>
         <div className="inline feed-controls">
@@ -1426,7 +1506,7 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
           <div className="preview-tools-body">
             <label className="loaded-search">Search loaded items <input ref={loadedSearchRef} type="search" value={loadedSearch} onChange={event => setLoadedSearch(event.target.value)} placeholder="Filter by title, publisher, or UUID…" /></label>
             <ul className="loaded-items">{loadedItems.map(({ item, index }) => <li key={item.id + '/' + index}>
-              <button type="button" data-active={index === position || undefined} disabled={locked} onClick={() => { setReader(null); setSavedMedia(null); setPosition(index); phone.current?.focus() }}>
+              <button type="button" data-active={index === position || undefined} disabled={locked} onClick={() => { setReader(null); setSavedMedia(null); scrollToSlide(index, 'smooth'); phone.current?.focus() }}>
                 <span>#{index + 1}</span> <bdi>{item.title || item.id}</bdi>{item.source_name && <small dir="auto">{item.source_name}</small>}
               </button>
             </li>)}</ul>

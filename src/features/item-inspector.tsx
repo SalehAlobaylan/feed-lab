@@ -488,6 +488,13 @@ function Content({ context, item, admin, lineage, selectedStory, summaryType, re
       <div><dt>Publisher</dt><dd dir="auto">{item.source_name || text(admin.source_name) || 'Unavailable'}</dd></div>
       <div><dt>Published</dt><dd>{time(item.published_at || text(admin.published_at))}</dd></div>
       <div><dt>Language</dt><dd>{item.content_language || text(lineage.content_language) || 'Unavailable'}</dd></div>
+      {(item.format || text(admin.format)) && <div><dt>Format</dt><dd>{item.format || text(admin.format)}</dd></div>}
+      {(item.is_verified_official_source || admin.is_verified_official_source === true) && <div><dt>Official source</dt><dd>Verified official</dd></div>}
+      {item.synthesis_mode && item.synthesis_mode !== 'raw' && <div><dt>Synthesis mode</dt><dd>{item.synthesis_mode}</dd></div>}
+      {Array.isArray(item.stitched_part_manifest) && item.stitched_part_manifest.length > 0 && <div><dt>Stitched parts</dt><dd>{item.stitched_part_manifest.length}</dd></div>}
+      {Array.isArray(item.slide_gallery) && item.slide_gallery.length > 0 && <div><dt>Carousel slides</dt><dd>{item.slide_gallery.length}</dd></div>}
+      {(item.perspectives?.length || item.perspectives_count) ? <div><dt>Perspectives</dt><dd>{Math.max(item.perspectives?.length ?? 0, item.perspectives_count ?? 0)}</dd></div> : null}
+      {safeURL(item.companion_audio_url ?? undefined) && <div><dt>Companion audio</dt><dd>{duration(item.companion_audio_duration_sec) ?? 'Available'}</dd></div>}
       {source && <div><dt>Original source</dt><dd><a href={source} target="_blank" rel="noreferrer">Open source <ArrowUpRight size={12} /></a></dd></div>}
       {!isNews && <>
         <div><dt>Declared format</dt><dd>{item.playback_type || text(lineage.playback_type) || 'Unavailable'}</dd></div>

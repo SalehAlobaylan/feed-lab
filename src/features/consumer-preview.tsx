@@ -1,6 +1,6 @@
-import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, ChevronUp, Clock, Ellipsis, FileText, Headphones, Heart, Layers, MessageCircle, Search, Share2, Sparkles, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Bookmark, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Ellipsis, FileText, Headphones, Heart, Images, Layers, MessageCircle, Mic, Search, Share2, Sparkles, UserRound, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { safeURL, type Item } from '../lib/feed'
+import { safeURL, type Item, type SlideGalleryItem, type StoryPerspective } from '../lib/feed'
 import { editorialNewsVisual, type EditorialPattern } from '../lib/news-visuals'
 import type { CheckSettings } from '../lib/evidence'
 
@@ -166,6 +166,60 @@ function timeAgo(value?: string) {
   return formatter.format(Math.round(delta / 86400), 'day')
 }
 
+function FormatBadges({ item }: { item: Item }) {
+  const fmt = item.format?.toUpperCase()
+  const official = Boolean(item.is_verified_official_source || item.source_provenance?.is_verified_official)
+  const breaking = Boolean(item.source_provenance?.is_breaking_announcement)
+  const slideCount = item.slide_gallery?.length ?? 0
+  if (!official && fmt !== 'DISPATCH' && fmt !== 'CAROUSEL' && !breaking) return null
+  return <div className="sf-badges" data-testid="news-format-badges">
+    {official && <span className="sf-badge sf-badge-official"><BadgeCheck size={11} aria-hidden="true" /> مصدر رسمي</span>}
+    {breaking && <span className="sf-badge sf-badge-breaking">عاجل</span>}
+    {fmt === 'DISPATCH' && <span className="sf-badge sf-badge-dispatch"><Mic size={11} aria-hidden="true" /> تقرير صوتي</span>}
+    {fmt === 'CAROUSEL' && <span className="sf-badge sf-badge-carousel"><Images size={11} aria-hidden="true" /> شرائح{slideCount > 0 ? ` · ${slideCount}` : ''}</span>}
+  </div>
+}
+
+function PerspectivesList({ perspectives }: { perspectives: readonly StoryPerspective[] }) {
+  return <ul className="sf-perspectives-list" data-testid="story-perspectives-list">
+    {perspectives.map(entry => {
+      const speaker = entry.creator_display_name || (entry.creator_handle ? `@${entry.creator_handle}` : entry.platform)
+      const link = safeURL(entry.original_url)
+      return <li key={entry.id} className="sf-perspective-item">
+        <div className="sf-perspective-head">
+          <strong dir="auto">{speaker}</strong>
+          <span className="sf-perspective-platform">{entry.platform}</span>
+        </div>
+        <p dir="auto">{entry.stance_summary}</p>
+        {link && <a href={link} target="_blank" rel="noreferrer" className="sf-perspective-link">المصدر <ArrowUpRight size={11} aria-hidden="true" /></a>}
+      </li>
+    })}
+  </ul>
+}
+
+function CarouselGallery({ slides }: { slides: readonly SlideGalleryItem[] }) {
+  const [index, setIndex] = useState(0)
+  const safeSlides = slides.filter(slide => Boolean(safeURL(slide.image_url)))
+  if (!safeSlides.length) return null
+  const active = safeSlides[Math.min(index, safeSlides.length - 1)]!
+  const src = safeURL(active.image_url)!
+  return <section className="sf-carousel" aria-label="Carousel slides" data-testid="reader-carousel-gallery">
+    <div className="sf-carousel-frame">
+      <img src={src} alt={active.alt_text || `Slide ${index + 1}`} referrerPolicy="no-referrer" />
+      <span className="sf-carousel-counter" dir="ltr">{index + 1} / {safeSlides.length}</span>
+    </div>
+    {safeSlides.length > 1 && <div className="sf-carousel-nav">
+      <button type="button" aria-label="Previous slide" disabled={index <= 0} onClick={() => setIndex(i => Math.max(0, i - 1))}><ChevronRight size={15} /></button>
+      <div className="sf-carousel-dots" role="tablist" aria-label="Slide selector">
+        {safeSlides.map((slide, i) => <button key={slide.index + ':' + i} type="button" role="tab" aria-selected={i === index}
+          aria-label={`Slide ${i + 1}`} className={i === index ? 'is-active' : ''} onClick={() => setIndex(i)} />)}
+      </div>
+      <button type="button" aria-label="Next slide" disabled={index >= safeSlides.length - 1} onClick={() => setIndex(i => Math.min(safeSlides.length - 1, i + 1))}><ChevronLeft size={15} /></button>
+    </div>}
+    {active.alt_text && <p className="sf-carousel-caption" dir="auto">{active.alt_text}</p>}
+  </section>
+}
+
 export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteraction }: {
   item: Item
   disabled: boolean
@@ -174,7 +228,10 @@ export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteract
   onInteraction: (item: Item, kind: Interaction) => void
 }) {
   const [showCoverage, setShowCoverage] = useState(false)
+  const [showPerspectives, setShowPerspectives] = useState(false)
   const coverage = item.members ?? []
+  const perspectives = item.perspectives ?? []
+  const perspectivesCount = Math.max(perspectives.length, item.perspectives_count ?? 0)
   const source = item.source_name || item.author
   const image = safeURL(item.thumbnail_url)
   const published = timeAgo(item.published_at)
@@ -185,10 +242,15 @@ export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteract
       <button className="news-lead" aria-label="Read article" disabled={disabled} onClick={() => onRead(item, coverage)}>
         {image ? <PreviewImage className="news-hero" url={image} fallback={<EditorialNewsCover item={item} />} />
           : <EditorialNewsCover item={item} />}
+        <FormatBadges item={item} />
         <h2 dir="auto" lang={textLanguage(item.title)}>{item.title || 'Untitled item'}</h2>
         {excerpt && <p dir="auto">{excerpt}</p>}
       </button>
-      {coverage.length > 1 && <button className="news-coverage" aria-expanded={showCoverage} onClick={() => setShowCoverage(true)}><Layers size={13} /> تغطية من {item.source_count || coverage.length} مصادر</button>}
+      <div className="news-pills">
+        {coverage.length > 1 && <button className="news-coverage" aria-expanded={showCoverage} onClick={() => setShowCoverage(true)}><Layers size={13} /> تغطية من {item.source_count || coverage.length} مصادر</button>}
+        {perspectivesCount > 0 && <button className="news-coverage" data-testid="news-perspectives-trigger" aria-expanded={showPerspectives}
+          onClick={() => setShowPerspectives(true)}><Users size={13} /> آراء ({perspectivesCount})</button>}
+      </div>
       {updated && <div className="news-updated"><Clock size={12} /> تحديث {updated}</div>}
       <div className="news-meta">
         <div>{source && <><PreviewImage className="news-avatar" url={item.source_image_url} fallback={<EditorialNewsCover item={item} compact />} /><span dir="auto">{source}</span></>}
@@ -212,6 +274,10 @@ export function NewsPreview({ item, disabled, writesDisabled, onRead, onInteract
         <strong dir="auto">{member.title || member.source_name || 'Article'}</strong>
         <span dir="auto">{member.source_name}</span>
       </button>)}
+    </PreviewSheet>}
+    {showPerspectives && <PreviewSheet title={`آراء صانعي المحتوى (${perspectivesCount})`} onClose={() => setShowPerspectives(false)}>
+      {perspectives.length > 0 ? <PerspectivesList perspectives={perspectives} />
+        : <p className="sf-empty">توجد {perspectivesCount} آراء مرتبطة بهذه القصة.</p>}
     </PreviewSheet>}
   </div>
 }
@@ -243,7 +309,15 @@ export function ArticleReader({ reader, disabled, writesDisabled, onBack, onRead
   const published = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString('ar', { dateStyle: 'medium' }) : ''
   const otherCoverage = reader.coverage.filter(item => item.id !== reader.item.id)
   const source = reader.item.source_name || reader.item.author || 'WAHB'
-  const original = safeURL(reader.item.original_url)
+  const provenance = reader.item.source_provenance
+  const original = safeURL(reader.item.original_url || provenance?.original_url || undefined)
+  const companionAudio = safeURL(reader.item.companion_audio_url ?? undefined)
+  const slides = reader.item.slide_gallery ?? []
+  const sections = provenance?.sections ?? []
+  const bullets = provenance?.summary_bullets ?? []
+  const pullQuote = provenance?.verbatim_pull_quote && provenance.quote_verified !== false ? provenance.verbatim_pull_quote : null
+  const perspectives = reader.item.perspectives ?? []
+  const [perspectivesOpen, setPerspectivesOpen] = useState(false)
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => { back.current?.focus({ preventScroll: true }) }, [])
   return <article className="article-reader" aria-label="Article reader" data-item-id={reader.item.id} data-pager-control dir="rtl" onKeyDown={event => {
@@ -259,14 +333,43 @@ export function ArticleReader({ reader, disabled, writesDisabled, onBack, onRead
       </div>
     </header>
     <div className="article-body">
-      {safeURL(reader.item.thumbnail_url) && <PreviewImage className="article-image" url={reader.item.thumbnail_url} fallback={<FileText />} />}
+      {slides.length > 0 ? <CarouselGallery slides={slides} />
+        : safeURL(reader.item.thumbnail_url) && <PreviewImage className="article-image" url={reader.item.thumbnail_url} fallback={<FileText />} />}
+      <FormatBadges item={reader.item} />
       <h2 dir="auto" lang={textLanguage(reader.title)}>{reader.title}</h2>
       <div className="article-byline">
         <PreviewImage className="news-avatar" url={reader.item.source_image_url} fallback={<span aria-hidden="true">{source.slice(0, 1)}</span>} />
-        <div><strong dir="auto">{source}</strong>{published && <time dateTime={reader.item.published_at}>{published}</time>}</div>
+        <div>
+          <strong dir="auto">{provenance?.creator_display_name || source}</strong>
+          {provenance?.creator_handle && <span className="sf-handle" dir="ltr">@{provenance.creator_handle}{provenance.platform ? ` · ${provenance.platform}` : ''}</span>}
+          {published && <time dateTime={reader.item.published_at}>{published}</time>}
+        </div>
       </div>
       {original && <a className="article-original" href={original} target="_blank" rel="noreferrer">المصدر الأصلي <ArrowUpRight /></a>}
-      <p dir="auto">{reader.text}</p>
+      {companionAudio && <section className="sf-companion-audio" aria-label="Companion audio" data-testid="reader-companion-audio">
+        <div className="sf-companion-head">
+          <span><Headphones size={13} aria-hidden="true" /> المقطع الصوتي المرافق</span>
+          {typeof reader.item.companion_audio_duration_sec === 'number' && <small dir="ltr">{Math.floor(reader.item.companion_audio_duration_sec / 60)}:{String(reader.item.companion_audio_duration_sec % 60).padStart(2, '0')}</small>}
+        </div>
+        <audio controls preload="metadata" src={companionAudio} />
+      </section>}
+      {bullets.length > 0 && <ul className="sf-bullets" data-testid="reader-dispatch-bullets">
+        {bullets.map((bullet, i) => <li key={i} dir="auto">{bullet}</li>)}
+      </ul>}
+      {pullQuote && <blockquote className="sf-quote" dir="auto" data-testid="reader-dispatch-quote">«{pullQuote}»</blockquote>}
+      {sections.length > 0 ? <div className="sf-sections" data-testid="reader-carousel-sections">
+        {sections.map((section, i) => <section key={i} className="sf-section">
+          <h3 dir="auto">{section.heading}</h3>
+          <p dir="auto">{section.body}</p>
+        </section>)}
+      </div> : <p dir="auto">{reader.text}</p>}
+      {perspectives.length > 0 && <section className="reader-coverage" aria-label="Creator perspectives">
+        <button type="button" className="sf-perspectives-toggle" aria-expanded={perspectivesOpen} onClick={() => setPerspectivesOpen(open => !open)}>
+          <span><Users size={14} aria-hidden="true" /> آراء صانعي المحتوى ({perspectives.length})</span>
+          {perspectivesOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
+        {perspectivesOpen && <PerspectivesList perspectives={perspectives} />}
+      </section>}
       {!!otherCoverage.length && <section className="reader-coverage" aria-label="Other coverage">
         <h3>المزيد من التغطية</h3>
         {otherCoverage.map(item => <button className="sheet-row" key={item.id} disabled={disabled} onClick={() => onRead(item, reader.coverage)}><strong dir="auto">{item.title || item.source_name || 'Article'}</strong><ArrowUpRight size={15} /></button>)}

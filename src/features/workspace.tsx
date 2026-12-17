@@ -506,6 +506,13 @@ function Lab({ config, identities, refreshIdentity, rerunId }: { config: Health;
           original_url: firstText(result.original_url, item.original_url),
           source_name: firstText(result.source_name, item.source_name),
           source_image_url: firstText(result.source_image_url, item.source_image_url),
+          format: firstText(result.format, item.format),
+          source_provenance: result.source_provenance ?? item.source_provenance ?? null,
+          slide_gallery: result.slide_gallery?.length ? result.slide_gallery : item.slide_gallery ?? null,
+          companion_audio_url: firstText(result.companion_audio_url ?? undefined, item.companion_audio_url ?? undefined) ?? null,
+          companion_audio_duration_sec: result.companion_audio_duration_sec ?? item.companion_audio_duration_sec ?? null,
+          is_verified_official_source: typeof result.is_verified_official_source === 'boolean'
+            ? result.is_verified_official_source : item.is_verified_official_source,
           body_text: text, author: firstText(result.author, item.author), published_at: firstText(result.published_at, item.published_at),
           is_bookmarked: typeof result.is_bookmarked === 'boolean' ? result.is_bookmarked : item.is_bookmarked,
         },

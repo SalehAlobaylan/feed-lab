@@ -44,6 +44,11 @@ export function comparisonFields(value: Fields): Record<string, string> {
     'Lead article': text(value.lead_id),
     'Coverage count': valueText(value.member_count) ?? (Array.isArray(value.members) ? String(value.members.length) : undefined),
     'Related stories': Array.isArray(value.related) ? rows(value.related).map(row => text(row.story_id) || text(row.id)).filter(Boolean).join(', ') : undefined,
+    Format: text(value.format),
+    'Synthesis mode': text(value.synthesis_mode),
+    'Stitched parts': Array.isArray(value.stitched_part_manifest) ? String(value.stitched_part_manifest.length) : undefined,
+    'Carousel slides': Array.isArray(value.slide_gallery) ? String(value.slide_gallery.length) : undefined,
+    Perspectives: valueText(value.perspectives_count) ?? (Array.isArray(value.perspectives) ? String(value.perspectives.length) : undefined),
   }
   return Object.fromEntries(Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, value.slice(0, 1500)]]))
 }

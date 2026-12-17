@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { playback, safeURL, type Item } from '../lib/feed'
 import { sceneRecipe, SCENE_PALETTES } from '../lib/scene-generator'
 import { activeTranscriptCueIndex, formatTranscriptTime, type TranscriptPresentation } from '../lib/transcript-model'
+import { activeStitchedPart, formatActivePartPill, normalizeStitchedManifest, stitchedChapterTicks, stitchedProvenanceLabel } from '../lib/stitched-series-model'
 import { ItemActions, PreviewImage, PreviewSheet, textLanguage, type Interaction } from './consumer-preview'
 
 export interface Progress {
@@ -261,6 +262,13 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
   const cues = transcriptData?.cues
   const active = cues ? activeTranscriptCueIndex(cues, position) : -1
   const visibleCues = useMemo(() => active >= 0 && cues ? cues.slice(Math.max(0, active - 1), active + 2) : [], [active, cues])
+  const stitchedParts = useMemo(() => normalizeStitchedManifest(item.stitched_part_manifest), [item.stitched_part_manifest])
+  const stitchedProvenance = useMemo(() => stitchedProvenanceLabel(item.synthesis_mode, stitchedParts), [item.synthesis_mode, stitchedParts])
+  const chapterTicks = useMemo(() => stitchedChapterTicks(stitchedParts, duration), [stitchedParts, duration])
+  const activePartPill = useMemo(
+    () => formatActivePartPill(item.synthesis_mode, activeStitchedPart(stitchedParts, displayTime), stitchedParts.length),
+    [item.synthesis_mode, stitchedParts, displayTime],
+  )
   const artwork = item.type === 'PODCAST' && (item.rendition_set_version ?? 1) <= 1 ? undefined : item.thumbnail_url
   const rail = audio ? [{ mode: 'listen', icon: Headphones }, { mode: 'transcript', icon: FileText }] as const :
     [{ mode: 'fit', icon: Minimize2 }, { mode: 'fill', icon: Maximize2 }, { mode: 'transcript', icon: FileText }] as const
@@ -286,8 +294,13 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
     </div>
     {audio ? <div className="pod-identity" dir="rtl">
       <PreviewImage className="pod-avatar" url={artwork} fallback={<Headphones />} />
-      <div><p dir="auto">{item.source_name || item.author || 'صوت'}</p><h2 dir="auto">{item.title || 'Untitled item'}</h2></div>
+      <div>
+        {stitchedProvenance && <span className="pod-provenance-pill" data-testid="pods-provenance-badge">{stitchedProvenance}</span>}
+        <p dir="auto">{item.source_name || item.author || 'صوت'}</p>
+        <h2 dir="auto">{item.title || 'Untitled item'}</h2>
+      </div>
     </div> : <div className={'pod-video-title' + (displayMode === 'transcript' ? ' reading' : '')} dir="rtl">
+      {stitchedProvenance && <span className="pod-provenance-pill" data-testid="pods-provenance-badge">{stitchedProvenance}</span>}
       <p><Radio size={15} /> {item.type || 'فيديو'} <span dir="ltr">{clock(duration)}</span></p>
       <h2 dir="auto" lang={textLanguage(item.title)}>{item.title || 'Untitled item'}</h2>
       {item.source_name && <p dir="auto">{item.source_name}</p>}
@@ -298,17 +311,24 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
     </div>}
     {audio ? <div className="pod-transport" data-pager-control>
       {progress.current.error && <p className="pod-error">{progress.current.error}</p>}
-      <input type="range" aria-label="Playback position" dir="ltr" disabled={disabled || !duration}
-        min="0" max={duration || 1} step="0.1" value={displayTime} aria-valuetext={clock(displayTime) + ' / ' + clock(duration)}
-        style={{ '--played': playedPercent + '%' } as CSSProperties}
-        onPointerDown={() => { scrubbing.current = true; setScrub(position) }}
-        onPointerCancel={endScrub} onBlur={endScrub}
-        onPointerUp={event => { if (scrubbing.current) seek(Number(event.currentTarget.value)); endScrub() }}
-        onChange={event => {
-          const value = Number(event.target.value)
-          if (scrubbing.current) setScrub(value)
-          else seek(value)
-        }} />
+      {activePartPill && <div className="pod-part-pill-row"><span className="pod-part-pill" data-testid="pods-stitched-part-pill">{activePartPill}</span></div>}
+      <div className="pod-scrubber-wrap">
+        <input type="range" aria-label="Playback position" dir="ltr" disabled={disabled || !duration}
+          min="0" max={duration || 1} step="0.1" value={displayTime} aria-valuetext={clock(displayTime) + ' / ' + clock(duration)}
+          style={{ '--played': playedPercent + '%' } as CSSProperties}
+          onPointerDown={() => { scrubbing.current = true; setScrub(position) }}
+          onPointerCancel={endScrub} onBlur={endScrub}
+          onPointerUp={event => { if (scrubbing.current) seek(Number(event.currentTarget.value)); endScrub() }}
+          onChange={event => {
+            const value = Number(event.target.value)
+            if (scrubbing.current) setScrub(value)
+            else seek(value)
+          }} />
+        {chapterTicks.length > 0 && <div className="pod-chapter-ticks" aria-hidden="true">
+          {chapterTicks.map(tick => <span key={tick.part_ordinal} className="pod-chapter-tick"
+            data-testid={`pods-chapter-tick-${tick.part_ordinal}`} title={tick.label} style={{ left: `${tick.percent}%` }} />)}
+        </div>}
+      </div>
       <div className="pod-times"><span>{clock(displayTime)}</span><span>−{clock(duration - displayTime)}</span></div>
       <div className="pod-transport-row">
         <button className="pod-speed" disabled={disabled} aria-label={'Playback speed ' + rate + '×'}
@@ -332,9 +352,27 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
         <button aria-pressed={sheet === 'transcript'} onClick={() => setSheet('transcript')}>النص</button>
       </div>
       {sheet === 'about' ? <div className="pod-about" dir="auto">
+        {stitchedProvenance && <span className="pod-about-provenance" data-testid="pods-about-provenance">{stitchedProvenance}</span>}
         <h3>{item.title}</h3>
         <p>{[item.source_name || item.author, clock(item.duration_sec ?? duration)].filter(Boolean).join(' · ')}</p>
         <p>{item.summary || item.excerpt}</p>
+        {stitchedParts.length > 0 && <div className="pod-manifest" data-testid="pods-about-stitched-manifest">
+          <h4>Source Parts</h4>
+          <ul>
+            {stitchedParts.map(part => {
+              const speaker = part.creator_display_name?.trim() || `@${part.creator_handle}`
+              const span = `${clock(part.start_ms / 1000)}–${clock(part.end_ms / 1000)}`
+              const partUrl = safeURL(part.original_url)
+              return <li key={`${part.part_ordinal}:${part.original_url}`}>
+                <div className="pod-manifest-head">
+                  <strong dir="auto">Part {part.part_ordinal} · {speaker}</strong>
+                  <span dir="ltr">{span}</span>
+                </div>
+                {partUrl && <a href={partUrl} target="_blank" rel="noreferrer">{partUrl}</a>}
+              </li>
+            })}
+          </ul>
+        </div>}
       </div> : transcriptData?.cues.length ? transcriptData.cues.map(cue =>
         <button className="sheet-row" key={cue.id} disabled={disabled} onClick={() => seek(cue.startSeconds ?? 0)}>
           <span dir="auto">{cue.text}</span><time>{clock(cue.startSeconds ?? 0)}</time>

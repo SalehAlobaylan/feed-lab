@@ -410,3 +410,85 @@
 .news-avatar .editorial-monogram {
   font-size: 0.56rem;
 }
+
+/* Short-Form Normalization Mirror (Plans 02–06 — parity with Wahb-Mobile & Wahb-Platform) */
+.news-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sf-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: .35rem; }
+.sf-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: 999px; font-size: .66rem; font-weight: 600;
+  border: 1px solid var(--consumer-rule); background: var(--consumer-raised); color: var(--consumer-ink);
+}
+.sf-badge-official { border-color: rgba(56, 189, 248, 0.45); background: rgba(14, 116, 144, 0.25); color: #7dd3fc; }
+.sf-badge-breaking { border-color: rgba(239, 68, 68, 0.55); background: rgba(185, 28, 28, 0.3); color: #fca5a5; }
+.sf-badge-dispatch { border-color: rgba(245, 158, 11, 0.45); background: rgba(180, 83, 9, 0.22); color: #fcd34d; }
+.sf-badge-carousel { border-color: rgba(168, 85, 247, 0.45); background: rgba(107, 33, 168, 0.25); color: #d8b4fe; }
+.sf-handle { display: block; color: var(--consumer-muted); font: .7rem var(--mono); }
+.sf-companion-audio {
+  margin: .75rem 0; padding: .6rem .75rem; border: 1px solid var(--consumer-rule);
+  border-radius: 6px; background: var(--consumer-raised);
+}
+.sf-companion-head { display: flex; justify-content: space-between; align-items: center; font-size: .76rem; margin-bottom: .4rem; color: var(--consumer-muted); }
+.sf-companion-head span { display: inline-flex; align-items: center; gap: 5px; color: var(--consumer-ink); font-weight: 600; }
+.sf-companion-audio audio { width: 100%; height: 34px; }
+.sf-bullets { margin: .65rem 0; padding-inline-start: 1.15rem; display: grid; gap: .35rem; font-size: .92rem; line-height: 1.6; }
+.sf-quote {
+  margin: .75rem 0; padding: .55rem .8rem; border-inline-start: 3px solid var(--consumer-red);
+  background: var(--consumer-raised); font-style: italic; font-size: .95rem; line-height: 1.65;
+}
+.sf-carousel { margin-bottom: .85rem; }
+.sf-carousel-frame { position: relative; border-radius: 4px; overflow: hidden; background: #1d1d1d; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+.sf-carousel-frame img { width: 100%; height: 100%; object-fit: contain; }
+.sf-carousel-counter {
+  position: absolute; bottom: 8px; right: 8px; padding: 2px 7px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.68); color: #fff; font: .68rem var(--mono);
+}
+.sf-carousel-nav { display: flex; align-items: center; justify-content: space-between; margin-top: .45rem; gap: .5rem; }
+.sf-carousel-nav > button { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--consumer-rule); border-radius: 4px; }
+.sf-carousel-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.sf-carousel-dots button { width: 7px; height: 7px; border-radius: 999px; background: #555; padding: 0; }
+.sf-carousel-dots button.is-active { background: var(--consumer-red); width: 16px; }
+.sf-carousel-caption { font-size: .8rem; color: var(--consumer-muted); margin: .4rem 0 0; line-height: 1.5; }
+.sf-sections { display: grid; gap: .85rem; margin: .85rem 0; }
+.sf-section h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 .35rem; }
+.sf-section p { margin: 0; }
+.sf-perspectives-toggle {
+  display: flex; width: 100%; justify-content: space-between; align-items: center;
+  padding: .45rem 0; font-weight: 700; font-size: .86rem; color: var(--consumer-ink);
+}
+.sf-perspectives-toggle span { display: inline-flex; align-items: center; gap: 6px; }
+.sf-perspectives-list { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .55rem; }
+.sf-perspective-item { border: 1px solid var(--consumer-rule); border-radius: 5px; padding: .55rem .7rem; background: var(--consumer-raised); }
+.sf-perspective-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .78rem; margin-bottom: .25rem; }
+.sf-perspective-platform { font: .64rem var(--mono); color: var(--consumer-muted); text-transform: uppercase; }
+.sf-perspective-item p { margin: 0; font-size: .84rem; line-height: 1.55; color: var(--consumer-ink); }
+.sf-perspective-link { display: inline-flex; align-items: center; gap: 3px; margin-top: .35rem; font-size: .72rem; color: var(--consumer-red); text-decoration: underline; }
+.sf-empty { color: var(--consumer-muted); font-size: .84rem; }
+
+/* Plan 06 Stitched Series & Multi-Voice Briefings in Pods Player */
+.pod-provenance-pill, .pod-about-provenance {
+  display: inline-flex; align-items: center; border-radius: 999px;
+  padding: 2px 8px; margin-bottom: 4px; font-size: .64rem; font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.14); color: #fff;
+}
+.pod-about-provenance { border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+.pod-part-pill-row { display: flex; margin-bottom: 5px; }
+.pod-part-pill {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 9px; border-radius: 999px; font-size: .68rem; font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.14); color: #fff;
+}
+.pod-scrubber-wrap { position: relative; display: flex; align-items: center; }
+.pod-scrubber-wrap input[type=range] { width: 100%; }
+.pod-chapter-ticks { pointer-events: none; position: absolute; inset-inline: 0; top: 50%; transform: translateY(-50%); height: 10px; }
+.pod-chapter-tick {
+  position: absolute; top: 0; width: 2px; height: 10px; border-radius: 1px;
+  background: rgba(255, 255, 255, 0.85); transform: translateX(-50%);
+}
+.pod-manifest { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid var(--consumer-rule); }
+.pod-manifest h4 { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--consumer-muted); margin: 0 0 .45rem; }
+.pod-manifest ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
+.pod-manifest li { border: 1px solid var(--consumer-rule); border-radius: 5px; padding: .45rem .6rem; font-size: .76rem; }
+.pod-manifest-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.pod-manifest-head span { font: .7rem var(--mono); color: var(--consumer-muted); }
+.pod-manifest a { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--consumer-red); text-decoration: underline; font-size: .72rem; }

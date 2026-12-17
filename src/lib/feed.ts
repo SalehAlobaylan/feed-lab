@@ -1,5 +1,65 @@
 import type { FeedCapture, FeedRow } from './evidence'
 
+export interface SlideGalleryItem {
+  index: number
+  image_url: string
+  alt_text: string
+  ocr_confidence: number
+}
+
+export interface CarouselSection {
+  heading: string
+  body: string
+  source_slide_indices?: number[]
+}
+
+export interface SourceProvenance {
+  platform?: string
+  creator_handle?: string | null
+  creator_display_name?: string | null
+  original_url?: string | null
+  published_at?: string | null
+  is_verbatim_transcript?: boolean
+  is_verified_official?: boolean
+  summary_bullets?: string[]
+  verbatim_pull_quote?: string | null
+  quote_verified?: boolean
+  entities?: string[]
+  is_breaking_announcement?: boolean
+  sections?: CarouselSection[]
+  numeric_fidelity_passed?: boolean
+  ocr_engine?: string
+  mean_ocr_confidence?: number
+  total_word_count?: number
+}
+
+export interface StoryPerspective {
+  id: string
+  platform: string
+  creator_handle?: string
+  creator_display_name?: string
+  stance_summary: string
+  shared_audio_id?: string
+  original_url?: string
+  published_at: string
+}
+
+export type SynthesisMode = 'raw' | 'stitched_series' | 'multi_voice_briefing' | 'creator_digest'
+
+export interface StitchedPartManifestEntry {
+  part_ordinal: number
+  title?: string
+  platform?: string
+  external_id?: string
+  creator_handle: string
+  creator_display_name?: string | null
+  original_url: string
+  start_ms: number
+  end_ms: number
+  duration_ms?: number
+  published_at?: string
+}
+
 export interface Item {
   id: string
   title?: string
@@ -49,6 +109,16 @@ export interface Item {
   is_bookmarked?: boolean
   bookmarked_at?: string
   story_id?: string
+  source_provenance?: SourceProvenance | null
+  slide_gallery?: SlideGalleryItem[] | null
+  companion_audio_url?: string | null
+  companion_audio_duration_sec?: number | null
+  is_verified_official_source?: boolean
+  perspectives_count?: number
+  perspectives?: StoryPerspective[]
+  synthesis_mode?: SynthesisMode
+  stitched_part_manifest?: StitchedPartManifestEntry[] | null
+  clip_anchor_boost_score?: number
   related?: Item[]
   members?: Item[]
 }
@@ -80,6 +150,45 @@ function omission(row: string, reason: string, value?: unknown): Omission {
   const id = item?.id ?? item?.lead_id
   return { row, reason, itemId: validID(id) ? id : undefined, storyId: validID(item?.story_id) ? item.story_id : undefined }
 }
+function sanitizeSlideGallery(raw: unknown): SlideGalleryItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const slides: SlideGalleryItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as Record<string, unknown>
+    const imageUrl = safeURL(typeof rec.image_url === 'string' ? rec.image_url : undefined)
+    if (!imageUrl) continue
+    slides.push({
+      index: typeof rec.index === 'number' && Number.isFinite(rec.index) ? Math.max(0, Math.floor(rec.index)) : slides.length,
+      image_url: imageUrl,
+      alt_text: typeof rec.alt_text === 'string' ? rec.alt_text : '',
+      ocr_confidence: typeof rec.ocr_confidence === 'number' && Number.isFinite(rec.ocr_confidence) ? rec.ocr_confidence : 0,
+    })
+  }
+  return slides.length ? slides : undefined
+}
+function sanitizePerspectives(raw: unknown): StoryPerspective[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: StoryPerspective[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as Record<string, unknown>
+    const id = typeof rec.id === 'string' ? rec.id.trim() : ''
+    const stance = typeof rec.stance_summary === 'string' ? rec.stance_summary.trim() : ''
+    if (!id || !stance) continue
+    out.push({
+      id,
+      platform: typeof rec.platform === 'string' && rec.platform.trim() ? rec.platform.trim() : 'SOCIAL',
+      creator_handle: typeof rec.creator_handle === 'string' && rec.creator_handle.trim() ? rec.creator_handle.trim() : undefined,
+      creator_display_name: typeof rec.creator_display_name === 'string' && rec.creator_display_name.trim() ? rec.creator_display_name.trim() : undefined,
+      stance_summary: stance,
+      shared_audio_id: typeof rec.shared_audio_id === 'string' && rec.shared_audio_id.trim() ? rec.shared_audio_id.trim() : undefined,
+      original_url: safeURL(typeof rec.original_url === 'string' ? rec.original_url : undefined),
+      published_at: typeof rec.published_at === 'string' ? rec.published_at : '',
+    })
+  }
+  return out.length ? out : undefined
+}
 function story(value: unknown, path: string, omitted: Omission[], capture?: FeedCapture): Item | undefined {
   if (!value || typeof value !== 'object') return
   const row = value as Item & { lead_id?: string; label?: string }
@@ -89,12 +198,34 @@ function story(value: unknown, path: string, omitted: Omission[], capture?: Feed
   const members = Array.isArray(row.members) ? row.members.flatMap((member, index) => {
     const responseRow = `${path}.members[${index}]`
     if (member && validID(member.id) && hasDisplayFields(member)) {
-      return [{ ...member, story_id: row.story_id, capture, responseRow }]
+      return [{
+        ...member,
+        slide_gallery: sanitizeSlideGallery(member.slide_gallery),
+        companion_audio_url: safeURL(member.companion_audio_url ?? undefined) ?? null,
+        story_id: row.story_id,
+        capture,
+        responseRow,
+      }]
     }
     omitted.push(omission(responseRow, 'has invalid article metadata.', member))
     return []
   }) : []
-  return { ...row, id: row.lead_id, title: row.title || row.label, members, capture, responseRow: path }
+  const lead = members.find(member => member.id === row.lead_id) ?? members[0]
+  return {
+    ...row,
+    id: row.lead_id,
+    title: row.title || row.label,
+    format: row.format || lead?.format,
+    source_provenance: row.source_provenance ?? lead?.source_provenance ?? null,
+    slide_gallery: sanitizeSlideGallery(row.slide_gallery) ?? lead?.slide_gallery ?? null,
+    companion_audio_url: safeURL(row.companion_audio_url ?? undefined) ?? lead?.companion_audio_url ?? null,
+    companion_audio_duration_sec: row.companion_audio_duration_sec ?? lead?.companion_audio_duration_sec ?? null,
+    is_verified_official_source: Boolean(row.is_verified_official_source || lead?.is_verified_official_source),
+    perspectives: sanitizePerspectives(row.perspectives),
+    members,
+    capture,
+    responseRow: path,
+  }
 }
 export function adapt(value: unknown, surface: 'pods' | 'news' | 'saved', capture?: FeedCapture): Page {
   const data = value as { items?: unknown[]; slides?: unknown[]; cursor?: string | null; session_id?: string; expires_at?: string; caught_up?: boolean } | null

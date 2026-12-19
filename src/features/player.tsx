@@ -1,4 +1,4 @@
-import Hls from 'hls.js'
+import type Hls from 'hls.js'
 import { ArrowUpRight, FileText, Headphones, Info, Maximize2, Minimize2, Pause, Play, Radio, RotateCcw, RotateCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { playback, safeURL, type Item } from '../lib/feed'
@@ -104,6 +104,7 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
     const el = media.current
     if (!el || !url) return
     let hls: Hls | undefined
+    let disposed = false
     let handled = false
     const failed = () => {
       if (handled) return
@@ -131,29 +132,37 @@ export function Player({ item, media, report, observed, disabled, writesDisabled
     }
     el.addEventListener('error', failed)
     el.addEventListener('loadedmetadata', loaded)
-    if (type === 'hls' && !el.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
-      hls = new Hls()
-      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) failed() })
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
-        const level = hls?.levels[data.level]
-        if (!level) return
-        const kbps = level.bitrate ? Math.round(level.bitrate / 1000) : undefined
-        const label = [level.height ? level.height + 'p' : 'Audio', kbps ? (kbps >= 1000 ? (kbps / 1000).toFixed(1) + ' Mbps' : kbps + ' kbps') : undefined].filter(Boolean).join(' · ')
-        progress.current.hlsLevel = label || undefined
-        callbacks.current.observed({ ...progress.current })
-      })
-      hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
-        const stats = data.frag?.stats?.loading
-        if (stats && typeof stats.end === 'number' && typeof stats.start === 'number') {
-          progress.current.fragLatencyMs = Math.max(0, Math.round(stats.end - stats.start))
-          callbacks.current.observed({ ...progress.current })
+    if (type === 'hls' && !el.canPlayType('application/vnd.apple.mpegurl')) {
+      void import('hls.js').then(({ default: HlsConstructor }) => {
+        if (disposed) return
+        if (!HlsConstructor.isSupported()) {
+          el.src = url
+          return
         }
-      })
-      hls.loadSource(url)
-      hls.attachMedia(el)
+        hls = new HlsConstructor()
+        hls.on(HlsConstructor.Events.ERROR, (_, data) => { if (data.fatal) failed() })
+        hls.on(HlsConstructor.Events.LEVEL_SWITCHED, (_, data) => {
+          const level = hls?.levels[data.level]
+          if (!level) return
+          const kbps = level.bitrate ? Math.round(level.bitrate / 1000) : undefined
+          const label = [level.height ? level.height + 'p' : 'Audio', kbps ? (kbps >= 1000 ? (kbps / 1000).toFixed(1) + ' Mbps' : kbps + ' kbps') : undefined].filter(Boolean).join(' · ')
+          progress.current.hlsLevel = label || undefined
+          callbacks.current.observed({ ...progress.current })
+        })
+        hls.on(HlsConstructor.Events.FRAG_LOADED, (_, data) => {
+          const stats = data.frag?.stats?.loading
+          if (stats && typeof stats.end === 'number' && typeof stats.start === 'number') {
+            progress.current.fragLatencyMs = Math.max(0, Math.round(stats.end - stats.start))
+            callbacks.current.observed({ ...progress.current })
+          }
+        })
+        hls.loadSource(url)
+        hls.attachMedia(el)
+      }).catch(() => { if (!disposed) failed() })
     } else el.src = url
     callbacks.current.report(forceFallback && effectiveFallback ? 'Simulated primary fallback' : 'Playback source selected', { item: id, url, type, audio, fallback: effectiveFallback })
     return () => {
+      disposed = true
       el.removeEventListener('error', failed)
       el.removeEventListener('loadedmetadata', loaded)
       hls?.destroy()
